@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Ventilation Dashboard</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--tx:#18212b;--mu:#6b7785;--bd:#e3e8ee;--ac:#0d9488;--ac2:#e6f6f4;--ok:#16a34a;--wa:#d97706;--bad:#dc2626;--r:14px}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e1318;--card:#171f28;--tx:#e8edf2;--mu:#8b98a6;--bd:#26313c;--ac:#2dd4bf;--ac2:#12302d;--ok:#4ade80;--wa:#fbbf24;--bad:#f87171}}
+*{box-sizing:border-box;margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);line-height:1.4}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 32px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:20px;font-weight:650}
+h1 span{display:block;font-size:13px;font-weight:400;color:var(--mu);margin-top:2px}
+.pill{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 12px;border:1px solid var(--bd);border-radius:99px;background:var(--card)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.pill small{color:var(--mu)}
+.grid{display:grid;gap:14px}
+.metrics{grid-template-columns:repeat(4,1fr);margin-bottom:14px}
+.two{grid-template-columns:1fr 1fr;margin-bottom:14px}
+@media(max-width:900px){.metrics{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.metrics{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:16px}
+.ct{font-size:13px;font-weight:600;color:var(--mu);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.val{font-size:30px;font-weight:700;line-height:1.1}
+.val small{font-size:14px;color:var(--mu);font-weight:500;margin-left:3px}
+.sub{font-size:12px;color:var(--mu);margin-top:6px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:99px;color:#fff;margin-top:8px}
+.bar{position:relative;height:8px;border-radius:99px;margin-top:12px;background:linear-gradient(90deg,var(--ok) 0 33%,var(--wa) 33% 66%,var(--bad) 66% 100%)}
+.bar i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--tx);transform:translateX(-50%);transition:left .4s}
+canvas{width:100%;height:190px;display:block}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--mu);margin-top:8px}
+.leg i{display:inline-block;width:10px;height:3px;border-radius:2px;margin:0 5px 3px 0}
+.fanrow{display:flex;align-items:center;gap:10px}
+.fan{width:30px;height:30px;color:var(--mu)}
+.fan.on{color:var(--ac);animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--bd);font-size:14px}
+.row:last-of-type{border-bottom:0}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:7px 14px;background:transparent}
+.seg button.on{background:var(--ac);color:#fff}
+button{font:inherit;font-size:14px;padding:8px 14px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.sw{width:46px;height:26px;border-radius:99px;padding:0;position:relative;background:var(--bd);border:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}
+.sw.on{background:var(--ac)}.sw.on::after{left:23px}
+.dis{opacity:.45;pointer-events:none}
+input[type=range]{width:100%;accent-color:var(--ac);margin-top:4px}
+input[type=text],input[type=number]{font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);width:100%}
+.f{display:grid;gap:4px;font-size:12px;color:var(--mu)}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.btns{display:flex;gap:8px;margin-top:4px}
+.msg{font-size:12px;color:var(--mu);margin-top:10px;min-height:16px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Smart Ventilation<span>Monitoring kualitas udara &amp; kontrol ventilasi</span></h1>
+  <div class="pill"><span class="dot" id="dot"></span><span id="conn">Mode Demo</span><small id="upd"></small></div>
+</header>
+
+<div class="grid metrics">
+  <div class="card"><div class="ct">Suhu</div><div class="val"><span id="t">--</span><small>°C</small></div><div class="sub">Sensor DHT11</div></div>
+  <div class="card"><div class="ct">Kelembapan</div><div class="val"><span id="h">--</span><small>%</small></div><div class="sub">Sensor DHT11</div></div>
+  <div class="card"><div class="ct">Kualitas Udara</div><div class="val"><span id="g">--</span><small>ADC</small></div>
+    <span class="tag" id="gs">--</span><div class="bar"><i id="mk" style="left:0"></i></div></div>
+  <div class="card"><div class="ct">Ventilasi</div>
+    <div class="fanrow"><svg id="fanI" class="fan" viewBox="0 0 24 24" fill="currentColor"><path d="M12 11a1 1 0 100 2 1 1 0 000-2zm0-9c-2 0-3 1.5-3 3.5S10 9 12 10c0-3 0-6 0-8zm9 9c0-2-1.5-3-3.5-3S14 9 13 11c3 0 6 0 8 0zM12 22c2 0 3-1.5 3-3.5S14 15 12 14c0 3 0 6 0 8zM3 13c0 2 1.5 3 3.5 3S10 15 11 13c-3 0-6 0-8 0z"/></svg>
+    <div class="val" style="font-size:24px" id="fs">--</div></div>
+    <div class="sub">Servo: <b id="sv">--</b>°</div></div>
+</div>
+
+<div class="grid two">
+  <div class="card"><div class="ct">Kualitas udara (MQ135)</div><canvas id="c1"></canvas></div>
+  <div class="card"><div class="ct">Suhu &amp; kelembapan</div><canvas id="c2"></canvas>
+    <div class="leg"><span><i style="background:#f97316"></i>Suhu (°C)</span><span><i style="background:#3b82f6"></i>Kelembapan (%)</span></div></div>
+</div>
+
+<div class="grid two">
+  <div class="card"><div class="ct">Kontrol</div>
+    <div class="row"><span>Mode</span><span class="seg"><button id="bAuto" class="on">Otomatis</button><button id="bMan">Manual</button></span></div>
+    <div class="row" id="rFan"><span>Kipas</span><button class="sw" id="bFan" aria-label="Kipas"></button></div>
+    <div id="rSv" style="padding-top:10px"><div class="row" style="border:0;padding:0 0 4px"><span>Sudut servo</span><b id="svl">90°</b></div><input type="range" id="sr" min="0" max="180" value="90"></div>
+    <div class="msg" id="msg">Mode otomatis: kipas &amp; servo diatur berdasarkan kualitas udara.</div>
+  </div>
+  <div class="card"><div class="ct">Koneksi</div>
+    <span class="seg" style="margin-bottom:12px"><button id="tLocal" class="on">Lokal (WiFi)</button><button id="tNet">Internet (MQTT)</button></span>
+    <div id="pLocal"><label class="f">IP perangkat (ESP32)<input type="text" id="ip" placeholder="contoh: 192.168.1.50"></label></div>
+    <div id="pNet" style="display:none;gap:10px;display:none">
+      <label class="f">Host broker<input type="text" id="mh" placeholder="alamat broker (tanpa https://)"></label>
+      <div class="f2" style="margin:10px 0 0">
+        <label class="f">Username<input type="text" id="mu" autocomplete="off"></label>
+        <label class="f">Password<input type="password" id="mp" autocomplete="off"></label>
+      </div>
+    </div>
+    <div class="f2">
+      <label class="f">Batas sedang<input type="number" id="th1" value="1000"></label>
+      <label class="f">Batas buruk<input type="number" id="th2" value="2000"></label>
+    </div>
+    <div class="btns"><button class="pri" id="bConn">Hubungkan</button><button id="bDemo">Mode Demo</button></div>
+    <div class="msg" id="cm">Batas hanya mengubah warna status; batas kipas otomatis ada di firmware.</div>
+  </div>
+</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), N=60;
+const S={temp:28,hum:60,gas:800,fan:false,servo:90,auto:true}, H={t:[],h:[],g:[]};
+let mode="demo", ip="", timer=null, tick=0, mq=null;
+
+function status(g){const a=+$("th1").value,b=+$("th2").value;
+  return g<a?["Baik","var(--ok)"]:g<b?["Sedang","var(--wa)"]:["Buruk","var(--bad)"]}
+
+function ui(){
+  $("t").textContent=S.temp.toFixed(1); $("h").textContent=Math.round(S.hum); $("g").textContent=Math.round(S.gas);
+  const [s,c]=status(S.gas); $("gs").textContent=s; $("gs").style.background=c;
+  $("mk").style.left=Math.min(100,S.gas/(+$("th2").value*1.5)*100)+"%";
+  $("fs").textContent=S.fan?"Menyala":"Mati"; $("fanI").classList.toggle("on",S.fan);
+  $("sv").textContent=S.servo; $("svl").textContent=S.servo+"°"; $("sr").value=S.servo;
+  $("bFan").classList.toggle("on",S.fan);
+  $("bAuto").classList.toggle("on",S.auto); $("bMan").classList.toggle("on",!S.auto);
+  $("rFan").classList.toggle("dis",S.auto); $("rSv").classList.toggle("dis",S.auto);
+  $("msg").textContent=S.auto?"Mode otomatis: kipas & servo diatur berdasarkan kualitas udara.":"Mode manual: atur kipas dan servo sendiri.";
+  charts();
+}
+function push(d){
+  Object.assign(S,d); H.t.push(S.temp);H.h.push(S.hum);H.g.push(S.gas);
+  for(const k in H) if(H[k].length>N) H[k].shift();
+  $("upd").textContent="· "+new Date().toLocaleTimeString("id-ID"); ui();
+}
+function charts(){
+  draw($("c1"),[{d:H.g,c:"#0d9488",fill:1}]);
+  draw($("c2"),[{d:H.t,c:"#f97316"},{d:H.h,c:"#3b82f6"}]);
+}
+function draw(cv,series){
+  const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight; if(!w) return;
+  cv.width=w*r;cv.height=h*r;const x=cv.getContext("2d");x.scale(r,r);
+  const all=series.flatMap(s=>s.d); if(all.length<2) return;
+  let mn=Math.min(...all),mx=Math.max(...all); if(mx-mn<2){mx+=1;mn-=1}
+  const p=(mx-mn)*.12; mn-=p;mx+=p;
+  const cs=getComputedStyle(document.body),L=38,T=8,B=8;
+  x.strokeStyle=cs.getPropertyValue("--bd");x.fillStyle=cs.getPropertyValue("--mu");x.font="11px system-ui";x.lineWidth=1;
+  for(let i=0;i<=3;i++){const y=T+(h-T-B)*i/3;x.beginPath();x.moveTo(L,y);x.lineTo(w,y);x.stroke();x.fillText(Math.round(mx-(mx-mn)*i/3),0,y+4)}
+  series.forEach(s=>{
+    const pts=s.d.map((v,i)=>[L+(w-L-2)*i/(N-1),T+(h-T-B)*(1-(v-mn)/(mx-mn))]);
+    x.beginPath();pts.forEach((q,i)=>i?x.lineTo(...q):x.moveTo(...q));
+    if(s.fill){x.save();x.lineTo(pts.at(-1)[0],h-B);x.lineTo(pts[0][0],h-B);x.closePath();x.globalAlpha=.12;x.fillStyle=s.c;x.fill();x.restore();
+      x.beginPath();pts.forEach((q,i)=>i?x.lineTo(...q):x.moveTo(...q))}
+    x.strokeStyle=s.c;x.lineWidth=2;x.lineJoin="round";x.stroke()});
+}
+
+/* Demo */
+function demo(){
+  tick++;
+  const gas=900+Math.sin(tick/9)*700+Math.random()*120+(tick%80>55?500:0), a=+$("th1").value,b=+$("th2").value;
+  const d={temp:28+Math.sin(tick/20)*2+Math.random()*.4,hum:62+Math.cos(tick/17)*8+Math.random(),gas};
+  if(S.auto){d.fan=gas>=a;d.servo=gas>=b?170:gas>=a?100:20}
+  push(d);
+}
+/* Koneksi */
+const T_DATA="ventilasi/data",T_CTRL="ventilasi/control";
+let tab="local";
+function setConn(ok,t){$("dot").style.background=ok?"var(--ok)":"var(--bad)";$("conn").textContent=t}
+function save(){try{["ip","mh","mu"].forEach(k=>localStorage.setItem("vent_"+k,$(k).value))}catch(e){}}
+function load(){try{["ip","mh","mu"].forEach(k=>{const v=localStorage.getItem("vent_"+k);if(v)$(k).value=v})}catch(e){}}
+function setTab(t){tab=t;$("tLocal").classList.toggle("on",t==="local");$("tNet").classList.toggle("on",t==="net");
+  $("pLocal").style.display=t==="local"?"":"none";$("pNet").style.display=t==="net"?"grid":"none"}
+
+async function pull(){
+  try{const j=await(await fetch(`http://${ip}/data`,{cache:"no-store"})).json();
+    push({temp:+j.temp,hum:+j.hum,gas:+j.gas,fan:!!j.fan,servo:+j.servo,auto:!!j.auto});
+    setConn(true,"Lokal · "+ip);$("cm").textContent="Terhubung."}
+  catch(e){setConn(false,"Gagal terhubung");$("cm").textContent="Cek IP, WiFi, dan header CORS di firmware."}
+}
+function startMqtt(){
+  if(typeof mqtt==="undefined"){setConn(false,"Library MQTT gagal dimuat");$("cm").textContent="Periksa koneksi internet perangkat ini.";return}
+  setConn(false,"Menghubungkan...");
+  const hp=$("mh").value.trim();mq=mqtt.connect(`wss://${hp.includes(":")?hp:hp+":8084"}/mqtt`,{username:$("mu").value.trim(),password:$("mp").value,
+    clientId:"dash-"+Math.random().toString(16).slice(2,8),reconnectPeriod:3000});
+  mq.on("connect",()=>{mq.subscribe(T_DATA);setConn(true,"Internet · MQTT");$("cm").textContent="Terhubung ke broker. Menunggu data dari ESP32..."});
+  mq.on("message",(t,m)=>{try{const j=JSON.parse(m.toString());
+    push({temp:+j.temp,hum:+j.hum,gas:+j.gas,fan:!!j.fan,servo:+j.servo,auto:!!j.auto});$("cm").textContent="Data diterima dari ESP32."}catch(e){}});
+  mq.on("error",()=>{setConn(false,"Gagal terhubung");$("cm").textContent="Cek host, username, dan password broker."});
+  mq.on("close",()=>{if(mode==="mqtt")setConn(false,"Terputus, mencoba lagi...")});
+}
+function start(){
+  clearInterval(timer);if(mq){mq.end(true);mq=null}
+  if(mode==="mqtt")return startMqtt();
+  const f=mode==="http"?pull:demo;timer=setInterval(f,2000);f();
+}
+async function send(q){
+  if(mode==="demo"){if("auto"in q)S.auto=!!+q.auto;if("fan"in q)S.fan=!!+q.fan;if("servo"in q)S.servo=+q.servo;ui();return}
+  if(mode==="mqtt"){
+    if(!mq||!mq.connected){$("cm").textContent="Belum terhubung ke broker.";return}
+    const o={};for(const k in q)o[k]=+q[k];mq.publish(T_CTRL,JSON.stringify(o));return}
+  try{await fetch(`http://${ip}/control?`+new URLSearchParams(q));pull()}catch(e){$("cm").textContent="Perintah gagal dikirim."}
+}
+$("bAuto").onclick=()=>send({auto:1});
+$("bMan").onclick=()=>send({auto:0});
+$("bFan").onclick=()=>send({fan:S.fan?0:1});
+$("sr").oninput=e=>{$("svl").textContent=e.target.value+"°"};
+$("sr").onchange=e=>send({servo:e.target.value});
+$("tLocal").onclick=()=>setTab("local");
+$("tNet").onclick=()=>setTab("net");
+$("bConn").onclick=()=>{
+  save();
+  if(tab==="local"){ip=$("ip").value.trim();if(!ip){$("cm").textContent="Isi IP perangkat dulu.";return}mode="http"}
+  else{if(!$("mh").value.trim()||!$("mu").value.trim()){$("cm").textContent="Isi host dan username broker dulu.";return}mode="mqtt"}
+  start()};
+$("bDemo").onclick=()=>{mode="demo";setConn(true,"Mode Demo");$("cm").textContent="Menampilkan data simulasi.";start()};
+$("th1").onchange=$("th2").onchange=ui;
+new ResizeObserver(charts).observe(document.body);
+load();start();
+</script>
+</body>
+</html>
